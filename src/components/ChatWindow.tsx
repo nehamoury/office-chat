@@ -536,7 +536,7 @@ export default function ChatWindow({
       {/* Messages Area */}
       <div
         ref={messagesContainerRef}
-        className="relative z-10 flex-1 overflow-y-auto px-4 py-5 space-y-2.5 scroll-smooth"
+        className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 space-y-2.5 scroll-smooth"
       >
         {loading ? (
           <div className="flex h-full items-center justify-center">
@@ -664,7 +664,7 @@ export default function ChatWindow({
                     isMine ? "items-end" : "items-start"
                   }`}
                 >
-                  <div className="relative flex items-end gap-1.5 max-w-[85%] sm:max-w-md">
+                  <div className="relative flex items-end gap-1.5 max-w-[85%] sm:max-w-md min-w-0">
                     {!isMine && !msg.is_deleted && (
                       <button
                         type="button"
@@ -696,7 +696,7 @@ export default function ChatWindow({
                     )}
 
                     <div
-                      className={`rounded-2xl px-3.5 py-2.5 text-sm transition ${
+                      className={`min-w-0 max-w-full rounded-2xl px-3.5 py-2.5 text-sm transition ${
                         msg.is_deleted
                           ? isLight
                             ? "bg-slate-200 text-slate-500 italic"
@@ -810,7 +810,7 @@ export default function ChatWindow({
                             ))}
 
                           {msg.content && (
-                            <p className="whitespace-pre-wrap break-words leading-relaxed">
+                            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                               {msg.content}
                             </p>
                           )}

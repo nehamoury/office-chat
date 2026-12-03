@@ -71,6 +71,7 @@ export default function MessageInput({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const lastTypingSentRef = useRef<number>(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -124,8 +125,16 @@ export default function MessageInput({
     if (imageInputRef.current) imageInputRef.current.value = "";
   }
 
+  function resizeTextarea() {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }
+
   function handleTextChange(value: string) {
     setText(value);
+    requestAnimationFrame(resizeTextarea);
     if (onTyping && value.trim()) {
       const now = Date.now();
       if (now - lastTypingSentRef.current > 1500) {
@@ -254,6 +263,9 @@ export default function MessageInput({
       if (insertError) throw insertError;
 
       setText("");
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+      }
       clearAttachment();
       onCancelReply();
     } catch (err) {
@@ -440,6 +452,7 @@ export default function MessageInput({
         </button>
 
         <textarea
+          ref={textareaRef}
           rows={1}
           value={text}
           onChange={(e) => handleTextChange(e.target.value)}
@@ -450,7 +463,7 @@ export default function MessageInput({
             recording ? "Recording voice message..." : "Type a message..."
           }
           disabled={sending || recording}
-          className={`max-h-28 min-h-[38px] flex-1 resize-none rounded-2xl border px-4 py-2 text-sm outline-none transition focus:ring-1 focus:ring-[#2998FF] ${
+          className={`max-h-36 min-h-[38px] flex-1 resize-none overflow-y-auto rounded-2xl border px-4 py-2 text-sm outline-none transition focus:ring-1 focus:ring-[#2998FF] ${
             isLight
               ? "border-slate-200 bg-white text-slate-900 placeholder-slate-400"
               : "border-[rgba(110,160,255,0.16)] bg-[rgba(25,55,105,0.35)] text-[#F4F7FF] placeholder-[#A9BAD6]/70"
