@@ -106,32 +106,30 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#efeae2] dark:bg-[#0b141a] p-4">
-      <div className="w-full max-w-md rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111b21] p-6 shadow-md">
-        <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
-          Office Chat
-        </h1>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+    <main className="h-dvh overflow-y-auto flex items-center justify-center bg-gradient-to-br from-[#071329] via-[#0B1B38] to-[#061024] p-4">
+      <div className="w-full max-w-md rounded-3xl border border-[rgba(110,160,255,0.2)] bg-[rgba(11,27,56,0.8)] backdrop-blur-xl p-7 shadow-[0_20px_60px_rgba(0,0,0,0.45)] text-[#F4F7FF]">
+        <h1 className="text-2xl font-bold tracking-tight">Office Chat</h1>
+        <p className="mt-1 text-sm text-[#A9BAD6]">
           {isSignUp
             ? "Create an account to start chatting in real time"
-            : "Sign in to your account"}
+            : "Connect · Collaborate · Grow"}
         </p>
 
         {/* Auth Method Toggle: Phone vs Email */}
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-zinc-100 dark:bg-[#202c33] p-1">
+        <div className="mt-5 grid grid-cols-2 gap-1 rounded-2xl bg-[rgba(25,55,105,0.45)] p-1 border border-[rgba(110,160,255,0.16)]">
           <button
             type="button"
             onClick={() => {
               setAuthMethod("phone");
               setError(null);
             }}
-            className={`rounded-md py-1.5 text-xs font-medium transition ${
+            className={`rounded-xl py-2 text-xs font-semibold transition ${
               authMethod === "phone"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
+                ? "bg-gradient-to-r from-[#2998FF] to-[#1A73E8] text-white shadow-sm"
+                : "text-[#A9BAD6] hover:text-white"
             }`}
           >
-            📱 Phone Number
+            Phone Number
           </button>
           <button
             type="button"
@@ -139,18 +137,18 @@ export default function LoginPage() {
               setAuthMethod("email");
               setError(null);
             }}
-            className={`rounded-md py-1.5 text-xs font-medium transition ${
+            className={`rounded-xl py-2 text-xs font-semibold transition ${
               authMethod === "email"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
+                ? "bg-gradient-to-r from-[#2998FF] to-[#1A73E8] text-white shadow-sm"
+                : "text-[#A9BAD6] hover:text-white"
             }`}
           >
-            ✉️ Email
+            Email
           </button>
         </div>
 
         {!configured && (
-          <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
             Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
             <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to{" "}
             <code>.env.local</code> (or Vercel Environment Variables) first.
@@ -160,7 +158,7 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           {isSignUp && (
             <div>
-              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              <label className="block text-xs font-medium text-[#A9BAD6] mb-1.5">
                 Display Name
               </label>
               <input
@@ -169,14 +167,14 @@ export default function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="e.g. Rahul"
-                className="mt-1 w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#202c33] px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-[rgba(110,160,255,0.2)] bg-[rgba(25,55,105,0.35)] px-3.5 py-2.5 text-sm text-[#F4F7FF] placeholder-[#A9BAD6]/60 outline-none focus:ring-1 focus:ring-[#2998FF]"
               />
             </div>
           )}
 
           {authMethod === "phone" ? (
             <div>
-              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              <label className="block text-xs font-medium text-[#A9BAD6] mb-1.5">
                 Phone Number
               </label>
               <input
@@ -185,12 +183,12 @@ export default function LoginPage() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="e.g. 9876543210"
-                className="mt-1 w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#202c33] px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-[rgba(110,160,255,0.2)] bg-[rgba(25,55,105,0.35)] px-3.5 py-2.5 text-sm text-[#F4F7FF] placeholder-[#A9BAD6]/60 outline-none focus:ring-1 focus:ring-[#2998FF]"
               />
             </div>
           ) : (
             <div>
-              <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              <label className="block text-xs font-medium text-[#A9BAD6] mb-1.5">
                 Email
               </label>
               <input
@@ -199,13 +197,13 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="mt-1 w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#202c33] px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-[rgba(110,160,255,0.2)] bg-[rgba(25,55,105,0.35)] px-3.5 py-2.5 text-sm text-[#F4F7FF] placeholder-[#A9BAD6]/60 outline-none focus:ring-1 focus:ring-[#2998FF]"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="block text-xs font-medium text-[#A9BAD6] mb-1.5">
               Password
             </label>
             <input
@@ -215,18 +213,18 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimum 6 characters"
-              className="mt-1 w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#202c33] px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-[rgba(110,160,255,0.2)] bg-[rgba(25,55,105,0.35)] px-3.5 py-2.5 text-sm text-[#F4F7FF] placeholder-[#A9BAD6]/60 outline-none focus:ring-1 focus:ring-[#2998FF]"
             />
           </div>
 
           {error && (
-            <p className="rounded-lg bg-red-50 dark:bg-red-950/40 p-2.5 text-xs text-red-600 dark:text-red-300">
+            <p className="rounded-xl bg-rose-500/15 p-2.5 text-xs text-rose-300">
               {error}
             </p>
           )}
 
           {info && (
-            <p className="rounded-lg bg-emerald-50 dark:bg-emerald-950/40 p-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+            <p className="rounded-xl bg-emerald-500/15 p-2.5 text-xs text-emerald-300">
               {info}
             </p>
           )}
@@ -234,7 +232,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="w-full rounded-xl bg-gradient-to-r from-[#2998FF] to-[#1A73E8] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_4px_18px_rgba(41,152,255,0.4)] hover:opacity-95 disabled:opacity-50 transition"
           >
             {loading
               ? "Please wait..."
@@ -244,7 +242,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-4 text-center text-sm text-zinc-600 dark:text-zinc-400">
+        <div className="mt-5 text-center text-sm text-[#A9BAD6]">
           {isSignUp ? "Already have an account?" : "New here?"}{" "}
           <button
             type="button"
@@ -253,7 +251,7 @@ export default function LoginPage() {
               setError(null);
               setInfo(null);
             }}
-            className="font-medium text-emerald-600 hover:underline"
+            className="font-semibold text-[#38C8F5] hover:underline"
           >
             {isSignUp ? "Sign In" : "Create Account"}
           </button>

@@ -2,9 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import AdvancedSearchPanel from "@/components/AdvancedSearchPanel";
 import ChatSidebar from "@/components/ChatSidebar";
 import ChatWindow from "@/components/ChatWindow";
+import LeftNavRail, { type NavTab } from "@/components/LeftNavRail";
 import MessageInput from "@/components/MessageInput";
+import ProfilePanel from "@/components/ProfilePanel";
+import SettingsPanel from "@/components/SettingsPanel";
 import { getAttachmentName, isImageUrl } from "@/lib/attachments";
 import {
   playMessageSound,
@@ -13,6 +17,8 @@ import {
 import {
   getSupabaseClient,
   isSupabaseConfigured,
+  type ChatTarget,
+  type Group,
   type Message,
   type Profile,
 } from "@/lib/supabase";
@@ -20,13 +26,17 @@ import {
 export default function HomePage() {
   const router = useRouter();
   const configured = isSupabaseConfigured();
+
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [users, setUsers] = useState<Profile[]>([]);
-  const [selectedUser, setSelectedUser] = useState<Profile | null>(null);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [activeTab, setActiveTab] = useState<NavTab>("chats");
+  const [selectedTarget, setSelectedTarget] = useState<ChatTarget | null>(null);
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [lastMessages, setLastMessages] = useState<Record<string, Message>>({});
-  const [typingUserIds, setTypingUserIds] = useState<Set<string>>(new Set());
+  const [typingKeys, setTypingKeys] = useState<Set<string>>(new Set());
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     if (typeof window !== "undefined") {
@@ -37,17 +47,19 @@ export default function HomePage() {
   });
   const [loading, setLoading] = useState(configured);
 
-  const selectedUserRef = useRef<Profile | null>(null);
+  const selectedTargetRef = useRef<ChatTarget | null>(null);
   const soundEnabledRef = useRef(true);
   const usersRef = useRef<Profile[]>([]);
-  const typingTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const typingTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>(
+    {}
+  );
   const broadcastChannelRef = useRef<ReturnType<
     ReturnType<typeof getSupabaseClient>["channel"]
   > | null>(null);
 
   useEffect(() => {
-    selectedUserRef.current = selectedUser;
-  }, [selectedUser]);
+    selectedTargetRef.current = selectedTarget;
+  }, [selectedTarget]);
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -57,32 +69,39 @@ export default function HomePage() {
     usersRef.current = users;
   }, [users]);
 
+  const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
+
   useEffect(() => {
-    const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
     document.title =
       totalUnread > 0 ? `(${totalUnread}) Office Chat` : "Office Chat";
-  }, [unreadCounts]);
+  }, [totalUnread]);
 
-  const handleSelectUser = useCallback((user: Profile) => {
-    setSelectedUser(user);
+  const handleSelectTarget = useCallback((target: ChatTarget) => {
+    setSelectedTarget(target);
+    setReplyTo(null);
+    setActiveTab("chats");
+    const key = target.type === "group" ? target.group.id : target.user.id;
     setUnreadCounts((prev) => {
-      if (!prev[user.id]) return prev;
+      if (!prev[key]) return prev;
       const next = { ...prev };
-      delete next[user.id];
+      delete next[key];
       return next;
     });
   }, []);
 
   const handleTyping = useCallback(() => {
     const channel = broadcastChannelRef.current;
-    const active = selectedUserRef.current;
-    if (!channel || !currentUser || !active || active.id === currentUser.id) {
-      return;
-    }
+    const active = selectedTargetRef.current;
+    if (!channel || !currentUser || !active) return;
+    if (active.type === "user" && active.user.id === currentUser.id) return;
+
     channel.send({
       type: "broadcast",
       event: "typing",
-      payload: { sender_id: currentUser.id, receiver_id: active.id },
+      payload:
+        active.type === "group"
+          ? { sender_id: currentUser.id, group_id: active.group.id }
+          : { sender_id: currentUser.id, receiver_id: active.user.id },
     });
   }, [currentUser]);
 
@@ -129,38 +148,52 @@ export default function HomePage() {
       const resolvedCurrent: Profile = (myProfile as Profile | null) ?? {
         id: authUser.id,
         username: fallbackName,
-        email: authUser.email ?? null,
+        email: contactValue,
         created_at: new Date().toISOString(),
       };
       setCurrentUser(resolvedCurrent);
 
-      const { data: allProfiles } = await supabase
-        .from("profiles")
-        .select("*")
-        .neq("id", authUser.id)
-        .order("username", { ascending: true });
+      const [{ data: allProfiles }, { data: myGroups }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("*")
+          .neq("id", authUser.id)
+          .order("username", { ascending: true }),
+        supabase
+          .from("groups")
+          .select("*")
+          .order("created_at", { ascending: false }),
+      ]);
 
       if (!isMounted) return;
       const otherUsers = (allProfiles as Profile[] | null) ?? [];
+      const groupList = (myGroups as Group[] | null) ?? [];
       setUsers(otherUsers);
-      setSelectedUser(otherUsers[0] ?? resolvedCurrent);
+      setGroups(groupList);
 
-      // Load recent messages to populate sidebar previews
+      if (otherUsers[0]) {
+        setSelectedTarget({ type: "user", user: otherUsers[0] });
+      } else {
+        setSelectedTarget({ type: "user", user: resolvedCurrent });
+      }
+
       const { data: recentMsgs } = await supabase
         .from("messages")
         .select("*")
-        .or(`sender_id.eq.${authUser.id},receiver_id.eq.${authUser.id}`)
         .order("created_at", { ascending: false })
-        .limit(100);
+        .limit(150);
 
       if (!isMounted) return;
       if (recentMsgs) {
         const latestMap: Record<string, Message> = {};
         for (const msg of recentMsgs as Message[]) {
-          const otherId =
-            msg.sender_id === authUser.id ? msg.receiver_id : msg.sender_id;
-          if (otherId !== authUser.id && !latestMap[otherId]) {
-            latestMap[otherId] = msg;
+          const key = msg.group_id
+            ? msg.group_id
+            : msg.sender_id === authUser.id
+            ? msg.receiver_id
+            : msg.sender_id;
+          if (key && key !== authUser.id && !latestMap[key]) {
+            latestMap[key] = msg;
           }
         }
         setLastMessages(latestMap);
@@ -168,7 +201,7 @@ export default function HomePage() {
 
       setLoading(false);
 
-      // Global message listener for sound, unread badges & previews
+      // Global message listener
       const globalMsgChannel = supabase
         .channel(`global-messages-${authUser.id}`)
         .on(
@@ -176,22 +209,17 @@ export default function HomePage() {
           { event: "INSERT", schema: "public", table: "messages" },
           (payload) => {
             const incoming = payload.new as Message;
-            const involvesMe =
-              incoming.sender_id === authUser.id ||
-              incoming.receiver_id === authUser.id;
-            if (!involvesMe) return;
+            const key = incoming.group_id
+              ? incoming.group_id
+              : incoming.sender_id === authUser.id
+              ? incoming.receiver_id
+              : incoming.sender_id;
 
-            const otherId =
-              incoming.sender_id === authUser.id
-                ? incoming.receiver_id
-                : incoming.sender_id;
-
-            if (otherId !== authUser.id) {
-              setLastMessages((prev) => ({ ...prev, [otherId]: incoming }));
+            if (key && key !== authUser.id) {
+              setLastMessages((prev) => ({ ...prev, [key]: incoming }));
             }
 
-            const isFromOther = incoming.sender_id !== authUser.id;
-            if (isFromOther) {
+            if (incoming.sender_id !== authUser.id) {
               if (soundEnabledRef.current) {
                 playMessageSound();
               }
@@ -200,7 +228,9 @@ export default function HomePage() {
                 (u) => u.id === incoming.sender_id
               );
               const senderName = senderProfile?.username ?? "New message";
-              const preview = incoming.image_url
+              const preview = incoming.audio_url
+                ? "🎤 Voice message"
+                : incoming.image_url
                 ? isImageUrl(incoming.image_url)
                   ? incoming.content
                     ? `📷 ${incoming.content}`
@@ -210,14 +240,20 @@ export default function HomePage() {
 
               showBrowserNotification(senderName, preview);
 
-              const isChatOpen =
-                selectedUserRef.current?.id === incoming.sender_id &&
+              const active = selectedTargetRef.current;
+              const activeKey =
+                active?.type === "group"
+                  ? active.group.id
+                  : active?.user.id ?? "";
+              const targetKey = incoming.group_id ?? incoming.sender_id;
+              const isOpen =
+                activeKey === targetKey &&
                 document.visibilityState === "visible";
 
-              if (!isChatOpen) {
+              if (!isOpen && targetKey) {
                 setUnreadCounts((prev) => ({
                   ...prev,
-                  [incoming.sender_id]: (prev[incoming.sender_id] ?? 0) + 1,
+                  [targetKey]: (prev[targetKey] ?? 0) + 1,
                 }));
               }
             }
@@ -225,7 +261,7 @@ export default function HomePage() {
         )
         .subscribe();
 
-      // Presence channel for Online status
+      // Presence channel
       const presenceChannel = supabase.channel("online-users", {
         config: { presence: { key: authUser.id } },
       });
@@ -244,21 +280,22 @@ export default function HomePage() {
           }
         });
 
-      // Broadcast channel for Typing indicator
+      // Typing channel
       const typingChannel = supabase
         .channel("typing-events")
         .on("broadcast", { event: "typing" }, ({ payload }) => {
-          if (!payload || payload.receiver_id !== authUser.id) return;
-          const senderId = payload.sender_id as string;
+          if (!payload || payload.sender_id === authUser.id) return;
+          if (!payload.group_id && payload.receiver_id !== authUser.id) return;
 
-          setTypingUserIds((prev) => new Set(prev).add(senderId));
-          if (typingTimeoutsRef.current[senderId]) {
-            clearTimeout(typingTimeoutsRef.current[senderId]);
+          const typingKey = (payload.group_id || payload.sender_id) as string;
+          setTypingKeys((prev) => new Set(prev).add(typingKey));
+          if (typingTimeoutsRef.current[typingKey]) {
+            clearTimeout(typingTimeoutsRef.current[typingKey]);
           }
-          typingTimeoutsRef.current[senderId] = setTimeout(() => {
-            setTypingUserIds((prev) => {
+          typingTimeoutsRef.current[typingKey] = setTimeout(() => {
+            setTypingKeys((prev) => {
               const next = new Set(prev);
-              next.delete(senderId);
+              next.delete(typingKey);
               return next;
             });
           }, 2500);
@@ -280,15 +317,31 @@ export default function HomePage() {
       .channel("profiles-list")
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "profiles" },
+        { event: "*", schema: "public", table: "profiles" },
         (payload) => {
-          const newProfile = payload.new as Profile;
+          const p = payload.new as Profile;
+          if (!p?.id) return;
           setUsers((prev) => {
-            if (prev.some((u) => u.id === newProfile.id)) return prev;
-            return [...prev, newProfile].sort((a, b) =>
-              a.username.localeCompare(b.username)
-            );
+            const exists = prev.some((u) => u.id === p.id);
+            const next = exists
+              ? prev.map((u) => (u.id === p.id ? p : u))
+              : [...prev, p];
+            return next.sort((a, b) => a.username.localeCompare(b.username));
           });
+        }
+      )
+      .subscribe();
+
+    const groupChannel = supabase
+      .channel("groups-list")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "groups" },
+        (payload) => {
+          const grp = payload.new as Group;
+          setGroups((prev) =>
+            prev.some((g) => g.id === grp.id) ? prev : [grp, ...prev]
+          );
         }
       )
       .subscribe();
@@ -303,6 +356,7 @@ export default function HomePage() {
       isMounted = false;
       cleanupFns.forEach((fn) => fn());
       supabase.removeChannel(profileChannel);
+      supabase.removeChannel(groupChannel);
       authSub.subscription.unsubscribe();
     };
   }, [configured, router]);
@@ -325,24 +379,13 @@ export default function HomePage() {
 
   if (!configured) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-zinc-950 p-6 text-zinc-100">
-        <div className="max-w-lg rounded-xl border border-zinc-800 bg-zinc-900 p-6 shadow-sm space-y-3">
+      <main className="min-h-screen flex items-center justify-center bg-slate-950 p-6 text-slate-100">
+        <div className="max-w-lg rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-sm space-y-3">
           <h1 className="text-xl font-bold">Setup Required</h1>
-          <p className="text-sm text-zinc-300">
-            Configure your Supabase project credentials to start using the
-            real-time WhatsApp clone:
+          <p className="text-sm text-slate-300">
+            Configure your Supabase project credentials in{" "}
+            <code>.env.local</code> and run <code>supabase/schema.sql</code>.
           </p>
-          <ol className="list-decimal list-inside space-y-1.5 text-sm text-zinc-300">
-            <li>
-              Run <code>supabase/schema.sql</code> in your Supabase SQL Editor.
-            </li>
-            <li>
-              Copy <code>.env.local.example</code> to <code>.env.local</code>{" "}
-              and fill in <code>NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-              <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>.
-            </li>
-            <li>Restart the dev server or redeploy on Vercel.</li>
-          </ol>
         </div>
       </main>
     );
@@ -350,82 +393,153 @@ export default function HomePage() {
 
   if (loading || !currentUser) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-[#0b141a]">
-        <p className="text-sm text-zinc-400">Loading chat...</p>
+      <main className="min-h-screen flex items-center justify-center bg-[#0b1120]">
+        <p className="text-sm text-slate-400">Loading Office Chat...</p>
       </main>
     );
   }
 
   const filteredUsers = users.filter((u) => u.id !== currentUser.id);
-
   const isLight = theme === "light";
+
+  const activeTargetId =
+    selectedTarget?.type === "group"
+      ? selectedTarget.group.id
+      : selectedTarget?.user.id ?? "";
+
+  const replySenderName = replyTo
+    ? replyTo.sender_id === currentUser.id
+      ? "You"
+      : users.find((u) => u.id === replyTo.sender_id)?.username ?? "User"
+    : "";
+
+  const isChatListTab =
+    activeTab === "chats" ||
+    activeTab === "contacts" ||
+    activeTab === "groups";
+  const showSidebarOnMobile = !selectedTarget || !isChatListTab;
 
   return (
     <main
-      className={`flex h-screen w-screen overflow-hidden ${
-        isLight ? "bg-[#efeae2]" : "bg-[#0b141a]"
+      className={`flex h-dvh w-screen flex-col-reverse md:flex-row overflow-hidden ${
+        isLight ? "bg-[#F4F8FF]" : "bg-[#071329]"
       }`}
     >
       <div
         className={`${
-          selectedUser ? "hidden md:flex" : "flex"
-        } h-full w-full md:w-auto`}
+          selectedTarget && isChatListTab ? "hidden md:flex" : "flex"
+        } md:h-full w-full md:w-auto shrink-0`}
       >
-        <ChatSidebar
+        <LeftNavRail
           currentUser={currentUser}
-          users={filteredUsers}
-          selectedUser={selectedUser}
-          onlineUserIds={onlineUserIds}
-          unreadCounts={unreadCounts}
-          lastMessages={lastMessages}
-          soundEnabled={soundEnabled}
+          activeTab={activeTab}
+          totalUnread={totalUnread}
           theme={theme}
+          onChangeTab={setActiveTab}
           onToggleTheme={handleToggleTheme}
-          onToggleSound={() => setSoundEnabled((prev) => !prev)}
-          onSelectUser={handleSelectUser}
-          onSignOut={handleSignOut}
         />
+      </div>
+
+      <div
+        className={`${
+          showSidebarOnMobile ? "flex" : "hidden md:flex"
+        } flex-1 md:flex-none min-h-0 overflow-hidden md:h-full`}
+      >
+        {isChatListTab && (
+          <ChatSidebar
+            currentUser={currentUser}
+            users={filteredUsers}
+            groups={groups}
+            selectedTarget={selectedTarget}
+            filterMode={
+              activeTab === "contacts"
+                ? "contacts"
+                : activeTab === "groups"
+                ? "groups"
+                : "all"
+            }
+            onlineUserIds={onlineUserIds}
+            unreadCounts={unreadCounts}
+            lastMessages={lastMessages}
+            theme={theme}
+            onSelectTarget={handleSelectTarget}
+            onOpenAdvancedSearch={() => setActiveTab("search")}
+            onGroupCreated={(grp) =>
+              setGroups((prev) =>
+                prev.some((g) => g.id === grp.id) ? prev : [grp, ...prev]
+              )
+            }
+          />
+        )}
+
+        {activeTab === "search" && (
+          <AdvancedSearchPanel
+            currentUser={currentUser}
+            users={filteredUsers}
+            groups={groups}
+            theme={theme}
+            onSelectTarget={handleSelectTarget}
+          />
+        )}
+
+        {activeTab === "profile" && (
+          <ProfilePanel
+            currentUser={currentUser}
+            theme={theme}
+            onProfileUpdated={setCurrentUser}
+          />
+        )}
+
+        {activeTab === "settings" && (
+          <SettingsPanel
+            theme={theme}
+            soundEnabled={soundEnabled}
+            onToggleTheme={handleToggleTheme}
+            onToggleSound={() => setSoundEnabled((p) => !p)}
+            onSignOut={handleSignOut}
+          />
+        )}
       </div>
 
       <section
         className={`${
-          selectedUser ? "flex" : "hidden md:flex"
-        } flex-1 flex-col h-full min-w-0`}
+          selectedTarget && isChatListTab ? "flex" : "hidden md:flex"
+        } flex-1 flex-col h-full min-h-0 min-w-0 overflow-hidden`}
       >
-        {selectedUser ? (
+        {selectedTarget ? (
           <>
             <ChatWindow
               currentUser={currentUser}
-              selectedUser={selectedUser}
-              isOnline={onlineUserIds.has(selectedUser.id)}
-              isTyping={typingUserIds.has(selectedUser.id)}
+              target={selectedTarget}
+              users={filteredUsers}
+              groups={groups}
+              isOnline={
+                selectedTarget.type === "user" &&
+                onlineUserIds.has(selectedTarget.user.id)
+              }
+              isTyping={typingKeys.has(activeTargetId)}
               theme={theme}
-              onBack={() => setSelectedUser(null)}
+              onReply={(msg) => setReplyTo(msg)}
+              onBack={() => setSelectedTarget(null)}
             />
             <MessageInput
               currentUserId={currentUser.id}
-              receiverId={selectedUser.id}
+              target={selectedTarget}
+              replyTo={replyTo}
+              replySenderName={replySenderName}
               theme={theme}
+              onCancelReply={() => setReplyTo(null)}
               onTyping={handleTyping}
             />
           </>
         ) : (
-          <div
-            className={`flex flex-1 items-center justify-center p-6 text-center ${
-              isLight ? "text-zinc-600" : "text-zinc-400"
-            }`}
-          >
+          <div className="flex flex-1 items-center justify-center p-6 text-center text-slate-400">
             <div>
-              <p
-                className={`text-lg font-medium ${
-                  isLight ? "text-zinc-800" : "text-zinc-200"
-                }`}
-              >
+              <p className="text-lg font-medium">
                 Welcome, {currentUser.username}
               </p>
               <p className="mt-1 text-sm">
-                Select a user from the left sidebar to start chatting in real
-                time.
+                Select a chat or group from the left to start messaging.
               </p>
             </div>
           </div>
