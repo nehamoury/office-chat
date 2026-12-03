@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# WhatsApp Clone (Next.js + Supabase, Vercel-Ready)
 
-## Getting Started
+A working real-time 1-on-1 chat app supporting **text messages** and **image sharing**, built with Next.js (App Router) and Supabase (Auth, Postgres, Realtime, Storage) so it deploys cleanly to Vercel.
 
-First, run the development server:
+## 1. Supabase Setup (Free Tier)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Go to [supabase.com](https://supabase.com) and create a new project.
+2. Open **SQL Editor** in your Supabase dashboard, paste the contents of `supabase/schema.sql`, and click **Run**.
+3. *(Recommended for quick testing)* Go to **Authentication -> Providers -> Email** and turn **OFF** "Confirm email" so newly created accounts log in immediately.
+4. Go to **Project Settings -> API** and copy:
+   - **Project URL** (`NEXT_PUBLIC_SUPABASE_URL`)
+   - **anon / public key** (`NEXT_PUBLIC_SUPABASE_ANON_KEY`)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 2. Run Locally
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Copy `.env.local.example` to `.env.local` and paste your Supabase URL and anon key.
+2. Install dependencies and start the dev server:
+   ```bash
+   npm install
+   npm run dev
+   ```
+3. Open `http://localhost:3000` in two browser windows (one normal, one incognito), create two accounts, and send real-time text & image messages!
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 3. Deploy to Vercel
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Push this project to GitHub (or run `npx vercel` from the project folder).
+2. In your Vercel project settings, add the two Environment Variables:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+3. Deploy!
