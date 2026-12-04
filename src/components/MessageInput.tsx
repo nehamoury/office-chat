@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import {
-  FileText,
   Image as ImageIcon,
   Mic,
   Paperclip,
@@ -11,6 +10,18 @@ import {
   Square,
   X,
 } from "lucide-react";
+import AttachmentIcon from "@/components/AttachmentIcon";
+import {
+  ALLOWED_TYPES_LABEL,
+  FILE_ACCEPT,
+  MAX_FILE_BYTES,
+  MAX_FILE_LABEL,
+  formatFileSize,
+  getAttachmentKind,
+  getAttachmentName,
+  isAllowedFile,
+  sanitizeFileName,
+} from "@/lib/attachments";
 import { getSupabaseClient, type ChatTarget, type Message } from "@/lib/supabase";
 
 interface MessageInputProps {
@@ -24,32 +35,6 @@ interface MessageInputProps {
 }
 
 const QUICK_EMOJIS = ["👍", "❤️", "😂", "🙏", "🔥", "✅", "🎉", "👌", "😊", "🙌"];
-
-const ALLOWED_EXTENSIONS = new Set([
-  "png",
-  "jpg",
-  "jpeg",
-  "webp",
-  "gif",
-  "pdf",
-  "doc",
-  "docx",
-  "xls",
-  "xlsx",
-  "ppt",
-  "pptx",
-  "txt",
-  "csv",
-  "zip",
-]);
-
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 export default function MessageInput({
   currentUserId,
@@ -68,6 +53,7 @@ export default function MessageInput({
   const [recording, setRecording] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -77,28 +63,47 @@ export default function MessageInput({
   const audioChunksRef = useRef<Blob[]>([]);
 
   function handleSelectFile(file: File) {
-    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-    if (!ALLOWED_EXTENSIONS.has(ext)) {
-      setError(
-        "Allowed: PNG, JPG, WEBP, GIF, PDF, DOC/X, XLS/X, PPT/X, TXT, CSV, ZIP."
-      );
+    if (!isAllowedFile(file.name, file.type)) {
+      setError(`Unsupported file type. ${ALLOWED_TYPES_LABEL}`);
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setError("File size must be under 10 MB.");
+      setError(`File size must be under ${MAX_FILE_LABEL}.`);
       return;
     }
 
+    const kind = getAttachmentKind(file.name, file.type);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setError(null);
     setSelectedFileState(file);
     setPreviewUrl(
-      file.type.startsWith("image/") ? URL.createObjectURL(file) : null
+      kind === "image" || kind === "video" || kind === "audio"
+        ? URL.createObjectURL(file)
+        : null
     );
   }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    if (file) handleSelectFile(file);
+  }
+
+  function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(true);
+  }
+
+  function handleDragLeave(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsDragging(false);
+    }
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
     if (file) handleSelectFile(file);
   }
 
@@ -222,8 +227,7 @@ export default function MessageInput({
       let uploadedFileUrl: string | null = null;
 
       if (selectedFile) {
-        const safeName =
-          selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_") || "file";
+        const safeName = sanitizeFileName(selectedFile.name);
         const filePath = `${currentUserId}/${Date.now()}-${safeName}`;
 
         const { error: uploadError } = await supabase.storage
@@ -293,15 +297,28 @@ export default function MessageInput({
       : "border-[rgba(110,160,255,0.18)] bg-[rgba(25,55,105,0.45)] text-[#A9BAD6] hover:border-[#2998FF]/50 hover:text-white"
   }`;
 
+  const selectedKind = selectedFile
+    ? getAttachmentKind(selectedFile.name, selectedFile.type)
+    : null;
+
   return (
     <div
-      className={`relative z-20 shrink-0 border-t px-4 py-3 ${
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={`relative z-20 shrink-0 border-t px-4 py-3 transition-shadow ${
         isLight
           ? "glass-panel-light text-slate-900"
           : "glass-panel text-[#F4F7FF]"
-      }`}
+      } ${isDragging ? "ring-2 ring-inset ring-[#2998FF]" : ""}`}
     >
       {error && <p className="mb-2 text-xs text-rose-400">{error}</p>}
+
+      {isDragging && !selectedFile && (
+        <p className="mb-2 text-xs font-medium text-[#38C8F5]">
+          Drop the file to attach it (up to {MAX_FILE_LABEL})
+        </p>
+      )}
 
       {replyTo && (
         <div
@@ -320,7 +337,7 @@ export default function MessageInput({
                 (replyTo.audio_url
                   ? "Voice message"
                   : replyTo.image_url
-                  ? "Attachment"
+                  ? getAttachmentName(replyTo.image_url)
                   : "")}
             </p>
           </div>
@@ -363,22 +380,31 @@ export default function MessageInput({
               : "border-[rgba(110,160,255,0.2)] bg-[rgba(25,55,105,0.45)]"
           }`}
         >
-          {previewUrl ? (
+          {previewUrl && selectedKind === "image" ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
               src={previewUrl}
               alt="Preview"
               className="h-12 w-12 rounded-xl object-cover"
             />
+          ) : previewUrl && selectedKind === "video" ? (
+            <video
+              src={previewUrl}
+              muted
+              className="h-12 w-12 rounded-xl object-cover"
+            />
+          ) : previewUrl && selectedKind === "audio" ? (
+            <audio controls src={previewUrl} className="h-8 max-w-40" />
           ) : (
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#2998FF]/20 text-[#38C8F5]">
-              <FileText className="h-5 w-5" />
+              <AttachmentIcon kind={selectedKind ?? "file"} className="h-5 w-5" />
             </div>
           )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-medium">{selectedFile.name}</p>
             <p className="text-[11px] text-[#A9BAD6]">
               {formatFileSize(selectedFile.size)}
+              {selectedKind && ` · ${selectedKind}`}
             </p>
           </div>
           <button
@@ -404,7 +430,7 @@ export default function MessageInput({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+          accept={FILE_ACCEPT}
           onChange={handleFileChange}
           className="hidden"
           id="chat-doc-upload"
@@ -412,7 +438,7 @@ export default function MessageInput({
         <label
           htmlFor="chat-doc-upload"
           className={`${iconBtnClass} cursor-pointer`}
-          title="Attach file (PDF, Word, Excel, ZIP)"
+          title={`Attach file — ${ALLOWED_TYPES_LABEL}`}
         >
           <Paperclip className="h-4 w-4" />
         </label>

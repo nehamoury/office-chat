@@ -6,7 +6,6 @@ import {
   Bookmark,
   CheckCheck,
   Download,
-  FileText,
   Forward,
   MoreVertical,
   Pencil,
@@ -17,7 +16,12 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { getAttachmentName, isImageUrl } from "@/lib/attachments";
+import AttachmentIcon from "@/components/AttachmentIcon";
+import {
+  getAttachmentKind,
+  getAttachmentName,
+  isBrowserImage,
+} from "@/lib/attachments";
 import {
   getSupabaseClient,
   type ChatTarget,
@@ -274,6 +278,97 @@ export default function ChatWindow({
     };
     await supabase.from("messages").insert(payload);
     setForwardingMsg(null);
+  }
+
+  function renderAttachment(url: string, isMine: boolean) {
+    const kind = getAttachmentKind(url);
+    const name = getAttachmentName(url);
+
+    const linkClass = `mb-1.5 flex items-center gap-2 rounded-xl px-3 py-2 text-xs transition ${
+      isMine
+        ? "bg-black/20 hover:bg-black/30 text-white"
+        : isLight
+        ? "bg-white/75 hover:bg-white text-slate-900"
+        : "bg-[#071329]/55 hover:bg-[#071329]/80 text-[#F4F7FF]"
+    }`;
+
+    if (kind === "image" && isBrowserImage(url)) {
+      return (
+        <button
+          type="button"
+          onClick={() => setLightboxUrl(url)}
+          className="block mb-1.5 text-left"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={url}
+            alt={name}
+            className="max-h-60 w-auto rounded-xl object-cover cursor-zoom-in"
+          />
+        </button>
+      );
+    }
+
+    if (kind === "video") {
+      return (
+        <div
+          className={`mb-1.5 overflow-hidden rounded-xl ${
+            isMine
+              ? "bg-black/20"
+              : isLight
+              ? "bg-white/75"
+              : "bg-[#071329]/55"
+          }`}
+        >
+          <video controls src={url} className="max-h-60 w-full rounded-xl" />
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            download
+            className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+          >
+            <span className="flex min-w-0 items-center gap-2 font-medium">
+              <AttachmentIcon
+                kind={kind}
+                className="h-4 w-4 shrink-0 text-[#38C8F5]"
+              />
+              <span className="truncate">{name}</span>
+            </span>
+            <Download className="h-3.5 w-3.5 shrink-0 opacity-80" />
+          </a>
+        </div>
+      );
+    }
+
+    if (kind === "audio") {
+      return (
+        <div className="mb-1.5 flex flex-col gap-1">
+          <audio controls src={url} className="h-9 max-w-60" />
+          <span className="flex items-center gap-1 text-[10px] opacity-80">
+            <AttachmentIcon kind={kind} className="h-3 w-3" />
+            <span className="truncate">{name}</span>
+          </span>
+        </div>
+      );
+    }
+
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        download
+        className={linkClass}
+      >
+        <AttachmentIcon
+          kind={kind}
+          className="h-4 w-4 shrink-0 text-[#38C8F5]"
+        />
+        <span className="truncate font-medium">{name}</span>
+        <Download className="h-3.5 w-3.5 shrink-0 opacity-80" />
+      </a>
+    );
   }
 
   const pinnedMessages = messages.filter((m) => m.is_pinned && !m.is_deleted);
@@ -731,7 +826,9 @@ export default function ChatWindow({
                             {repliedMsg.content ||
                               (repliedMsg.audio_url
                                 ? "Voice message"
-                                : "Attachment")}
+                                : repliedMsg.image_url
+                                ? getAttachmentName(repliedMsg.image_url)
+                                : "")}
                           </p>
                         </div>
                       )}
@@ -773,41 +870,7 @@ export default function ChatWindow({
                             />
                           )}
 
-                          {msg.image_url &&
-                            (isImageUrl(msg.image_url) ? (
-                              <button
-                                type="button"
-                                onClick={() => setLightboxUrl(msg.image_url)}
-                                className="block mb-1.5 text-left"
-                              >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={msg.image_url}
-                                  alt="Shared image"
-                                  className="max-h-60 w-auto rounded-xl object-cover cursor-zoom-in"
-                                />
-                              </button>
-                            ) : (
-                              <a
-                                href={msg.image_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                download
-                                className={`mb-1.5 flex items-center gap-2 rounded-xl px-3 py-2 text-xs transition ${
-                                  isMine
-                                    ? "bg-black/20 hover:bg-black/30 text-white"
-                                    : isLight
-                                    ? "bg-white/75 hover:bg-white text-slate-900"
-                                    : "bg-[#071329]/55 hover:bg-[#071329]/80 text-[#F4F7FF]"
-                                }`}
-                              >
-                                <FileText className="h-4 w-4 shrink-0 text-[#38C8F5]" />
-                                <span className="truncate font-medium">
-                                  {getAttachmentName(msg.image_url)}
-                                </span>
-                                <Download className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                              </a>
-                            ))}
+                          {msg.image_url && renderAttachment(msg.image_url, isMine)}
 
                           {msg.content && (
                             <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">

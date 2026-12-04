@@ -138,6 +138,7 @@ alter table public.messages enable row level security;
 alter table public.messages replica identity full;
 
 drop policy if exists "Users can read their own messages" on public.messages;
+drop policy if exists "Users can read their own or group messages" on public.messages;
 create policy "Users can read their own or group messages"
   on public.messages for select
   to authenticated
@@ -205,17 +206,62 @@ begin
 end $$;
 
 -- 5. Storage bucket for chat images, files, and voice notes
-insert into storage.buckets (id, name, public)
-values ('chat-images', 'chat-images', true)
+-- The bucket stays public so chat partners can load files via their public
+-- URLs, but writes are locked to the uploader's own <uid>/ folder.
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('chat-images', 'chat-images', true, 52428800)
 on conflict (id) do nothing;
 
-drop policy if exists "Public read access for chat images" on storage.objects;
-create policy "Public read access for chat images"
-  on storage.objects for select
-  using (bucket_id = 'chat-images');
+-- Keep existing installations in sync (50 MB, matches MAX_FILE_BYTES in the app)
+update storage.buckets
+set file_size_limit = 52428800
+where id = 'chat-images'
+  and (file_size_limit is null or file_size_limit <> 52428800);
 
+-- Listing through the storage API is limited to the caller's own folder.
+-- Recipients still see shared files through the public object URLs stored in
+-- the messages table (public buckets do not go through RLS for those URLs).
+drop policy if exists "Public read access for chat images" on storage.objects;
+drop policy if exists "Users can read their own chat files" on storage.objects;
+create policy "Users can read their own chat files"
+  on storage.objects for select
+  to authenticated
+  using (
+    bucket_id = 'chat-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- Extension allow-list is mirrored in src/lib/attachments.ts. HTML and SVG
+-- are intentionally excluded (stored-XSS risk on a public bucket).
 drop policy if exists "Authenticated users can upload chat images" on storage.objects;
-create policy "Authenticated users can upload chat images"
+drop policy if exists "Users can upload only into their own folder" on storage.objects;
+create policy "Users can upload only into their own folder"
   on storage.objects for insert
   to authenticated
-  with check (bucket_id = 'chat-images');
+  with check (
+    bucket_id = 'chat-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and lower(storage.filename(name)) ~ '\.(png|jpe?g|webp|gif|bmp|avif|heic|heif|tiff?|mp4|webm|mov|m4v|mkv|avi|3gp|ogv|mp3|wav|ogg|oga|m4a|aac|flac|opus|aiff|pdf|docx?|xlsx?|pptx?|txt|csv|rtf|odt|ods|odp|md|log|json|xml|ya?ml|epub|zip|rar|7z|tar|gz|bz2|xz)$'
+  );
+
+drop policy if exists "Users can update their own chat files" on storage.objects;
+create policy "Users can update their own chat files"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'chat-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'chat-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Users can delete their own chat files" on storage.objects;
+create policy "Users can delete their own chat files"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'chat-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
